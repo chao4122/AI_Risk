@@ -1,10 +1,8 @@
 """
-电商风控系统 - 一键数据库初始化脚本 (异步)
+银行风控系统 - 一键数据库初始化脚本 (异步)
 按顺序执行所有 SQL 脚本: 创建数据库 → 业务表 → 业务数据 → 风控表 → 风控规则
 
-总表数: 17 业务 + 9 风控 = 26 张 (2026-08-07 含 P4 2 张: risk_action_log + risk_alert)
-老环境升级: 跑 sql/migration_add_p4_tables.sql + sql/migration_add_2026_08_07_fields.sql
-   (后者含 6 个字段: 4 原 + 2 合并自 case_source_id migration)
+总表数: 8 业务 + 9 风控 = 17 张
 """
 
 import argparse
@@ -20,10 +18,10 @@ SQL_DIR = os.path.join(BASE_DIR, "sql")
 
 # SQL 脚本执行顺序
 SQL_FILES = [
-    ("init_business_tables.sql", "创建 17 张业务表"),
-    ("init_business_data.sql", "导入业务测试数据"),
-    ("init_risk_tables.sql", "创建 9 张风控表 (7 原 + 2 P4 系统管理表)"),
-    ("init_risk_data.sql", "导入 30 条预置风控规则 (R001-R030)"),
+    ("init_business_tables.sql", "创建 8 张银行业务表"),
+    ("init_business_data.sql", "导入银行测试数据"),
+    ("init_risk_tables.sql", "创建 9 张风控表"),
+    ("init_risk_data.sql", "导入 8 条银行风控规则 (R001/R002/R005/R008/R012/R018/R025/R030)"),
 ]
 
 # 默认连接配置 (与 .env 一致)
@@ -31,7 +29,7 @@ DEFAULT_HOST = "localhost"
 DEFAULT_PORT = 3306
 DEFAULT_USER = "root"
 DEFAULT_PASSWORD = "123456"
-DEFAULT_DB = "ecs"
+DEFAULT_DB = "bank_risk"
 
 
 async def get_connection(host, port, user, password, db=None):
@@ -176,7 +174,7 @@ def split_sql_statements(sql_text):
 
 async def main():
     parser = argparse.ArgumentParser(
-        description="电商风控系统 - 一键数据库初始化 (异步). 默认 --reset 重置整个数据库",
+        description="银行风控系统 - 一键数据库初始化 (异步). 默认 --reset 重置整个数据库",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
 用法:
@@ -217,7 +215,7 @@ async def main():
         args.reset = True
 
     print("=" * 60)
-    print("电商风控系统 - 数据库初始化 (异步)")
+    print("银行风控系统 - 数据库初始化 (异步)")
     print(f"目标: {args.user}@{args.host}:{args.port}/{args.db}")
     print(f"模式: {'[RESET] 先删后建' if args.reset else '[KEEP-DATA] 保留数据, 只补表'}")
     print("=" * 60)
@@ -267,7 +265,7 @@ async def main():
     if total_errors == 0:
         print("初始化完成! 所有脚本执行成功。")
         if args.reset:
-            print("数据库已重置: 26 张表重建 + 业务数据 + 30 条规则全部就绪")
+            print("数据库已重置: 17 张表重建 + 银行测试数据 + 8 条规则全部就绪")
     else:
         print(f"初始化完成，但有 {total_errors} 个错误，请检查上方输出。")
     print("=" * 60)

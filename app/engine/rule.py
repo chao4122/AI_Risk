@@ -43,17 +43,22 @@ def match_rules(
     rules: list[RiskRule],
     features: dict[str, float],
 ) -> list[RuleHitResult]:
-    """对 rules 每条用 features 求值, 返回所有命中."""
+    """对 rules 每条用 features 求值, 返回所有命中.
+
+    【P6 优化 2026-08-11】局部变量引用避免重复属性查找.
+    """
     hits: list[RuleHitResult] = []
+    log_info = logger.info
+    log_warn = logger.warning
+    eval_cond = evaluate_condition
     for rule in rules:
         try:
             condition = rule.condition_dict  # @property 自动 json.loads
         except (json.JSONDecodeError, TypeError) as e:
-            # 条件 JSON 坏了, 跳过这条, 不影响其他规则
-            logger.warning("规则 %s 条件解析失败: %s", rule.rule_id, e)
+            log_warn("规则 %s 条件解析失败: %s", rule.rule_id, e)
             continue
-        if evaluate_condition(condition, features):
-            logger.info("规则命中: %s (%s), 分值=%d", rule.rule_id, rule.rule_name, rule.risk_score)
+        if eval_cond(condition, features):
+            log_info("规则命中: %s (%s), 分值=%d", rule.rule_id, rule.rule_name, rule.risk_score)
             hits.append(RuleHitResult(rule))
     return hits
 
@@ -90,22 +95,28 @@ def evaluate_condition(condition: dict, features: dict[str, float]) -> bool:
 
 
 def _compare(actual: float, op: str, value: Any) -> bool:
-    """执行 1 次具体比较运算. 未知 op 兜底 False, 不中断流程."""
-    if op == ">":    return actual > float(value)
-    elif op == ">=": return actual >= float(value)
-    elif op == "<":  return actual < float(value)
-    elif op == "<=": return actual <= float(value)
-    elif op == "==": return actual == float(value)
-    elif op == "!=": return actual != float(value)
-    elif op == "in":     return actual in [float(v) for v in value]
-    elif op == "not_in": return actual not in [float(v) for v in value]
-    elif op == "between":
-        # value = [min, max] 闭区间, 包含两端
-        low, high = float(value[0]), float(value[1])
-        return low <= actual <= high
-    else:
+    """执行 1 次具体比较运算. 未知 op 兜底 False, 不中断流程.
+
+    【P6 优化 2026-08-11】dict 派发替代 if-elif 链, 减少 Python 字节码.
+    """
+    fv = float(value)
+    dispatch = {
+        ">":       lambda: actual > fv,
+        ">=":      lambda: actual >= fv,
+        "<":       lambda: actual < fv,
+        "<=":      lambda: actual <= fv,
+        "==":      lambda: actual == fv,
+        "!=":      lambda: actual != fv,
+        # 列表运算: value 是 [v1, v2, ...]
+        "in":      lambda: actual in [float(v) for v in value],
+        "not_in":  lambda: actual not in [float(v) for v in value],
+        "between": lambda: float(value[0]) <= actual <= float(value[1]),
+    }
+    handler = dispatch.get(op)
+    if handler is None:
         logger.warning("不支持的运算符: %s", op)
         return False
+    return handler()
 
 
 async def load_enabled_rules(db: AsyncSession, event_type: str | None = None) -> list[RiskRule]:

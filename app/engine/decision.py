@@ -30,7 +30,7 @@ from app.engine.feature import compute_all_features
 from app.engine.ml_model import is_model_loaded, predict
 from app.engine.rule import RuleHitResult, load_enabled_rules, match_rules
 from app.models import (
-    OrderInfo, RiskAssessment, RiskCase, RiskEvent, RiskFeature, RiskUserProfile,
+    RiskAssessment, RiskCase, RiskEvent, RiskFeature, RiskUserProfile,
 )
 from app.schemas import RiskCheckRequest, RiskCheckResponse, RuleHitInfo
 
@@ -135,18 +135,18 @@ def _build_context(request: RiskCheckRequest) -> _RiskCheckContext:
     )
 
 
-async def _enrich_receive_id(db: AsyncSession, ctx: _RiskCheckContext) -> None:
-    """步骤 1c: 从订单里补全 receive_id (地址 ID).
-
-    退出条件 (任一满足就不补): 已有 receive_id / 没有 order_id (售后/物流投诉场景).
-    """
-    if ctx.receive_id or not ctx.order_id:
-        return
-    row = (await db.execute(
-        select(OrderInfo.receive_id).where(OrderInfo.order_id == ctx.order_id)
-    )).first()
-    if row:
-        ctx.receive_id = row.receive_id
+# async def _enrich_receive_id(db: AsyncSession, ctx: _RiskCheckContext) -> None:
+#     """步骤 1c: 从订单里补全 receive_id (地址 ID).
+#
+#     退出条件 (任一满足就不补): 已有 receive_id / 没有 order_id (售后/物流投诉场景).
+#     """
+#     if ctx.receive_id or not ctx.order_id:
+#         return
+#     row = (await db.execute(
+#         select(OrderInfo.receive_id).where(OrderInfo.order_id == ctx.order_id)
+#     )).first()
+#     if row:
+#         ctx.receive_id = row.receive_id
 
 
 # ============================================================
@@ -544,7 +544,7 @@ async def run_risk_check(
     """
     # 1. 准备上下文 (校验已在 process_event 完成, 不重复)
     ctx = _build_context(request)
-    await _enrich_receive_id(db, ctx)
+    # await _enrich_receive_id(db, ctx)
 
     # 2. 创建事件记录
     event_id = _create_event_record(db, ctx)

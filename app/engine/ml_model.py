@@ -28,31 +28,34 @@ logger = logging.getLogger(__name__)
 # / compute_address_features / tests/test_xgboost.py::test_feature_columns_align
 # 对不齐会让 XGBoost 训练/推理退化成 0 填充, 业务上相当于模型没工作
 FEATURE_COLUMNS: list[str] = [
-    "user_total_orders",
-    "user_orders_30d",
-    "user_orders_7d",
-    "user_total_amount",
-    "user_avg_order_amount",
-    "user_max_order_amount",
-    "user_refund_count",
-    "user_postsale_count",
-    "user_refund_rate",
-    "user_postsale_rate",
-    "user_refund_amount",
-    "user_cancel_count",
-    "user_complaint_count",
-    "user_address_count",
-    "order_total_amount",
-    "order_item_count",
-    "order_sku_count",
-    "order_discount_amount",
-    "order_discount_rate",
-    "order_pay_interval_sec",
-    "order_is_night",
-    "order_category_count",
-    "addr_total_count",
-    "addr_province_count",
-    "addr_is_new",
+    # 用户维度 (14)
+    "user_credit_score",          # 征信分
+    "user_account_age_days",      # 账户注册天数
+    "user_kyc_level",             # KYC等级(数值)
+    "user_txns_30d",              # 近30天交易数
+    "user_txns_7d",               # 近7天交易数
+    "user_total_transfer_amount", # 历史总交易金额
+    "user_avg_transfer_amount",   # 平均交易金额
+    "user_max_transfer_amount",   # 最大单笔交易
+    "user_loan_count",            # 贷款申请次数
+    "user_login_count_7d",        # 近7天登录次数
+    "user_device_count",          # 关联设备数
+    "user_card_count",            # 绑卡数
+    "user_ip_region_count",       # IP不同省份数
+    "user_debt_ratio",            # 负债率
+    # 交易维度 (8)
+    "order_txn_amount",           # 本次交易金额
+    "order_txn_is_night",         # 是否夜间交易(0-5点)
+    "order_txn_channel",          # 交易渠道(数值)
+    "order_txn_hourly_count",     # 1小时内交易数
+    "order_txn_cross_city",       # 是否跨城市
+    "order_txn_hour",             # 交易小时(0-23)
+    "order_txn_days_since_last",  # 距上次交易天数
+    "order_txn_to_card_new",      # 收款卡是否新卡
+    # IP/设备维度 (3)
+    "addr_ip_is_proxy",           # IP是否代理
+    "addr_ip_login_freq_7d",      # 该IP近7天登录频次
+    "addr_ip_is_new",             # IP是否新发现
 ]
 
 assert len(FEATURE_COLUMNS) == 25, f"特征数量必须是 25, 当前 {len(FEATURE_COLUMNS)}"
@@ -112,15 +115,18 @@ def load_model(model_path: Optional[str] = None) -> bool:
 
 
 def _features_to_array(features: dict) -> np.ndarray:
-    """25 维 dict → numpy 数组 (1×25). 缺失用 0.0 兜底; None/字符串统一 float."""
-    row = []
-    for col in FEATURE_COLUMNS:
-        v = features.get(col, 0.0)
+    """25 维 dict → numpy 数组 (1×25). 缺失用 0.0 兜底; None/字符串统一 float.
+
+    【P6 优化 2026-08-11】预分配 numpy 数组避免 Python 列表 + 二次转换.
+    """
+    row = np.zeros(len(FEATURE_COLUMNS), dtype=np.float32)
+    get = features.get
+    for i, col in enumerate(FEATURE_COLUMNS):
         try:
-            row.append(float(v))
+            row[i] = float(get(col, 0.0))
         except (TypeError, ValueError):
-            row.append(0.0)
-    return np.array([row], dtype=np.float32)
+            pass  # row[i] 已经是 0.0
+    return row[np.newaxis, :]
 
 
 def predict(features: dict) -> MlResult:
@@ -420,16 +426,16 @@ if __name__ == "__main__":
     print("\n[2] 25 维特征 → numpy 数组 (_features_to_array):")
     print(f"  FEATURE_COLUMNS 长度 = {len(FEATURE_COLUMNS)}  (必须是 25, 跟 feature.py 对齐)")
     sample = {
-        "user_total_orders": 3, "user_orders_30d": 1, "user_orders_7d": 0,
-        "user_total_amount": 5000, "user_avg_order_amount": 1666.67,
-        "user_max_order_amount": 3000,
-        "user_refund_count": 0, "user_refund_rate": 0.0, "user_refund_amount": 0,
-        "user_postsale_count": 0, "user_postsale_rate": 0.0,
-        "user_cancel_count": 0, "user_complaint_count": 0, "user_address_count": 1,
-        "order_total_amount": 1500, "order_item_count": 1, "order_sku_count": 1,
-        "order_discount_amount": 0, "order_discount_rate": 0.0,
-        "order_pay_interval": 30, "order_is_night": 0, "order_category_count": 1,
-        "addr_total_count": 1, "addr_province_count": 1, "addr_is_new": 0,
+        "user_credit_score": 720, "user_account_age_days": 365, "user_kyc_level": 3,
+        "user_txns_30d": 5, "user_txns_7d": 2,
+        "user_total_transfer_amount": 150000, "user_avg_transfer_amount": 30000,
+        "user_max_transfer_amount": 80000,
+        "user_loan_count": 0, "user_login_count_7d": 14, "user_device_count": 1,
+        "user_card_count": 2, "user_ip_region_count": 1, "user_debt_ratio": 0.15,
+        "order_txn_amount": 50000, "order_txn_is_night": 0, "order_txn_channel": 2,
+        "order_txn_hourly_count": 1, "order_txn_cross_city": 0, "order_txn_hour": 10,
+        "order_txn_days_since_last": 3, "order_txn_to_card_new": 0,
+        "addr_ip_is_proxy": 0, "addr_ip_login_freq_7d": 3, "addr_ip_is_new": 0,
     }
     arr = _features_to_array(sample)
     print(f"  shape           = {arr.shape}  (期望 (1, 25))")
@@ -458,7 +464,7 @@ if __name__ == "__main__":
     # 造 300 条, 200 负 100 正 (不均衡, 触发 scale_pos_weight)
     X_demo = np.random.uniform(0, 1, size=(300, 25)).astype(np.float32)
     y_demo = (np.random.rand(300) > 0.66).astype(np.int32)  # 约 100 正
-    # 让 user_total_orders (FEATURE_COLUMNS[0]) 强相关 y, 方便看特征重要性
+    # 让 user_credit_score (FEATURE_COLUMNS[0]) 强相关 y, 方便看特征重要性
     X_demo[:, 0] = y_demo.astype(np.float32) * 8 + np.random.randn(300) * 0.5
     print(f"  合成数据: n={len(y_demo)}, pos={int(y_demo.sum())} ({100*y_demo.mean():.1f}%)")
     # 用 tmp path 避免覆盖真实模型文件

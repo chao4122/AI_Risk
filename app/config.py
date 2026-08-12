@@ -17,8 +17,8 @@ class Settings(BaseSettings):
     DB_PORT: int = 3306
     DB_USER: str = "root"
     DB_PASSWORD: str = "123456"
-    DB_NAME: str = "ecs"
-    TEST_DB_NAME: str = "ecs_test"
+    DB_NAME: str = "bank_risk"
+    TEST_DB_NAME: str = "bank_risk_test"
 
     def get_database_url_async(self, db_name: str | None = None) -> str:
         """构建异步 MySQL 连接 URL (用于 aiomysql 驱动)"""

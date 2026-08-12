@@ -10,12 +10,12 @@ from pydantic import BaseModel, Field
 # ============================================================
 
 class RiskCheckRequest(BaseModel):
-    """风险检查请求"""
-    event_type: Literal["下单", "支付", "售后申请", "物流投诉"]
-    source_id: str = Field(description="关联业务ID (order_id / postsale_id 等)")
+    """风险检查请求 (银行版)"""
+    event_type: Literal["转账", "贷款申请", "登录"]
+    source_id: str = Field(description="关联业务ID (txn_id / loan_id / login_id)")
     user_id: str
-    order_id: Optional[str] = None
-    receive_id: Optional[str] = None
+    order_id: Optional[str] = Field(default=None, description="银行场景=txn_id (引擎兼容)")
+    receive_id: Optional[str] = Field(default=None, description="银行场景=设备ID/IP (引擎兼容)")
     event_data: Optional[dict] = None
 
 
@@ -58,8 +58,8 @@ class RuleCreate(BaseModel):
     """创建规则请求"""
     rule_id: str = Field(max_length=50)
     rule_name: str = Field(max_length=100)
-    rule_category: Literal["订单欺诈", "支付风险", "账户风险", "售后滥用", "地址风险", "物流风险"]
-    event_type: Literal["下单", "支付", "售后申请", "物流投诉", "通用"] = "通用"
+    rule_category: Literal["转账风险", "信贷风险", "账户风险", "设备风险", "IP风险", "交易风险"]
+    event_type: Literal["转账", "贷款申请", "登录", "通用"] = "通用"
     rule_condition: dict
     risk_level: Literal["低", "中", "高", "极高"]
     risk_score: int = Field(ge=0, le=100)
@@ -71,8 +71,8 @@ class RuleCreate(BaseModel):
 class RuleUpdate(BaseModel):
     """更新规则请求 (所有字段可选)"""
     rule_name: Optional[str] = None
-    rule_category: Optional[Literal["订单欺诈", "支付风险", "账户风险", "售后滥用", "地址风险", "物流风险"]] = None
-    event_type: Optional[Literal["下单", "支付", "售后申请", "物流投诉", "通用"]] = None
+    rule_category: Optional[Literal["转账风险", "信贷风险", "账户风险", "设备风险", "IP风险", "交易风险"]] = None
+    event_type: Optional[Literal["转账", "贷款申请", "登录", "通用"]] = None
     rule_condition: Optional[dict] = None
     risk_level: Optional[Literal["低", "中", "高", "极高"]] = None
     risk_score: Optional[int] = Field(default=None, ge=0, le=100)
@@ -159,7 +159,7 @@ class AssessmentDetailResponse(BaseModel):
 # ============================================================
 class BlacklistCreate(BaseModel):
     """添加黑名单请求"""
-    blacklist_type: Literal["用户", "地址", "手机号"]
+    blacklist_type: Literal["用户", "设备指纹", "IP", "银行卡号", "身份证号"]
     blacklist_value: str
     reason: Optional[str] = None
     expire_time: Optional[datetime] = None
@@ -308,9 +308,9 @@ if __name__ == "__main__":
 
     # 1. RiskCheckRequest — 入口 (前端"风险检查"页触发)
     req = RiskCheckRequest(
-        event_type="下单", source_id="ord_demo_001", user_id="U0001",
-        order_id="ord_demo_001", receive_id="rec_001",
-        event_data={"amount": 5000, "category": "电子产品"},
+        event_type="转账", source_id="TXN_demo_001", user_id="U0001",
+        order_id="TXN_demo_001", receive_id="DEV_A001",
+        event_data={"amount": 50000, "channel": "网银"},
     )
     print("\n[1] RiskCheckRequest (入口):")
     print(req.model_dump_json(indent=2))
